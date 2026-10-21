@@ -150,6 +150,12 @@ auto Properties::InternalDisplayNames() -> std::string {
   return {buf};
 }
 
+auto Properties::BacklightName(const std::string &connector) -> std::string {
+  char buf[PROPERTY_VALUE_MAX] = {};
+  property_get(("vendor.hwc.drm." + connector + ".backlight").c_str(), buf, "");
+  return {buf};
+}
+
 auto Properties::UseOverlayPlanes() -> bool {
   return (property_get_bool("ro.vendor.hwc.use_overlay_planes", 1) != 0);
 }

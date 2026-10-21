@@ -947,10 +947,15 @@ bool HwcDisplay::Init() {
 #endif
 
     // Attempt to initialize backlight
-    if (GetPipe().connector->Get()->IsInternal()) {
-      auto backlights = SysfsBacklightController::EnumerateBacklights();
+    auto *connector = GetPipe().connector->Get();
+    auto backlight = Properties::BacklightName(connector->GetName());
+    if (!backlight.empty() || connector->IsInternal()) {
+      std::set<std::string> backlights;
+      if (!backlight.empty())
+        backlights.emplace(backlight);
+      else
+        backlights = SysfsBacklightController::EnumerateBacklights();
       for (const auto &name : backlights) {
-        // TODO(seanpaul): logic to associate backlight with connector
         backlight_controller_ = SysfsBacklightController::CreateInstanceFromName(
             name);
         if (backlight_controller_) {
