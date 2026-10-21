@@ -30,6 +30,7 @@ class Properties {
  public:
   static auto IsPresentFenceNotReliable() -> bool;
   static auto InternalDisplayNames() -> std::string;
+  static auto BacklightName(const std::string &connector) -> std::string;
   static auto UseOverlayPlanes() -> bool;
   static auto ScaleWithGpu() -> bool;
   static auto EnableVirtualDisplay() -> bool;
