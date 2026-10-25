@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "83258249_00e59c49",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 14048
+      },
+      "writtenOn": "2026-10-25T20:41:48Z",
+      "side": 1,
+      "message": "Yeah, this is annoying. I\u0027ve been carrying a local patch to hush this for a while. Might as well actually commit this.",
+      "revId": "89843958ecb54d75204b7829890fd7fe36695dae",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
