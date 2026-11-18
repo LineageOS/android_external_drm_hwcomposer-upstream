@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "d038f12e_650829d4",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 32245
+      },
+      "writtenOn": "2026-11-18T15:52:38Z",
+      "side": 1,
+      "message": "this looks like worth upstreaming, though I wouldn\u0027t block on merging this on our side for now.",
+      "revId": "701508f866d17d7fc6958189294cfd066a3b8c9f",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
