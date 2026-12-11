@@ -74,6 +74,10 @@ class Properties {
   static auto GetEdidOverridePath(std::string conn) -> std::string;
   static auto GetPortOverride(std::string conn) -> long;
   static auto GetPrimaryDisplay() -> std::string;
+  static auto BootModeEnabled() -> bool;
+  static auto GetBootMode(const std::string &connector) -> std::string;
+  static auto SetBootMode(const std::string &connector, const std::string &mode)
+      -> bool;
 };
 
 }  // namespace android::drm_hwcomposer

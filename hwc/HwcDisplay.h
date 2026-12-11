@@ -162,6 +162,10 @@ class HwcDisplay : public ICompositorDisplay {
 
   // Get the HwcDisplayConfig, or nullptr if none.
   auto GetConfig(ConfigId config_id) const -> const HwcDisplayConfig *;
+  bool SupportsBootDisplayConfig() const;
+  bool SaveBootDisplayConfig(const HwcDisplayConfig *config) const;
+  ConfigId GetPreferredBootDisplayConfig() const;
+  ConfigId GetInitialDisplayConfig() const;
 
   auto GetDisplayBoundsMm() const -> std::pair<int32_t, int32_t>;
 
