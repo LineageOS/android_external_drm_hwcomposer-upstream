@@ -575,9 +575,16 @@ ndk::ScopedAStatus ComposerClient::getMaxVirtualDisplayCount(int32_t* count) {
 }
 
 ndk::ScopedAStatus ComposerClient::getPerFrameMetadataKeys(
-    int64_t /*display_handle*/, std::vector<PerFrameMetadataKey>* /*keys*/) {
+    int64_t display_handle, std::vector<PerFrameMetadataKey>* keys) {
   DEBUG_FUNC();
-  return ToBinderStatus(hwc3::Error::kUnsupported);
+  std::scoped_lock lock(hwc_->GetResMan().GetMainLock());
+  const auto* display = GetDisplay(display_handle);
+  if (!display)
+    return ToBinderStatus(hwc3::Error::kBadDisplay);
+  if (!display->SupportsLegacyHdr10())
+    return ToBinderStatus(hwc3::Error::kUnsupported);
+  keys->assign(kStaticHdrKeys.begin(), kStaticHdrKeys.end());
+  return ndk::ScopedAStatus::ok();
 }
 
 ndk::ScopedAStatus ComposerClient::getReadbackBufferAttributes(

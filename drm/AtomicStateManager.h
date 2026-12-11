@@ -55,6 +55,7 @@ struct AtomicCommitArgs {
   std::optional<TransferFunction> transfer_func;
   std::optional<ContentType> content_type;
   std::shared_ptr<hdr_output_metadata> hdr_metadata;
+  bool clear_hdr_metadata = false;
   std::optional<HdcpContentType> hdcp_content_type;
   std::optional<ContentProtection> content_protection;
   std::optional<int32_t> min_bpc;

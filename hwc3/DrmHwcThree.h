@@ -35,6 +35,7 @@ class Hwc3Display : public ::android::drm_hwcomposer::FrontendDisplayBase {
  public:
   // Desired present time for a composition that has been validated but not
   // yet presented. nullopt means it should be presented at the next vsync.
+  bool hdr_client_target_requested = false;
   std::optional<int64_t> desired_present_time = std::nullopt;
 
   int64_t next_layer_id = 1;

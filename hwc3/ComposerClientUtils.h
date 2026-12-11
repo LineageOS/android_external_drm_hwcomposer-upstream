@@ -17,8 +17,10 @@
 #pragma once
 
 #include <aidl/android/hardware/graphics/composer3/DisplayCommand.h>
+#include <aidl/android/hardware/graphics/composer3/PerFrameMetadataKey.h>
 #include <cutils/native_handle.h>
 
+#include <array>
 #include <memory>
 
 #include "hwc/HwcDisplay.h"
@@ -38,6 +40,20 @@ class CommandResultWriter;
 namespace aidl::android::hardware::graphics::composer3::impl {
 
 class DrmHwcThree;
+
+inline constexpr auto kStaticHdrKeys = std::
+    array{PerFrameMetadataKey::DISPLAY_RED_PRIMARY_X,
+          PerFrameMetadataKey::DISPLAY_RED_PRIMARY_Y,
+          PerFrameMetadataKey::DISPLAY_GREEN_PRIMARY_X,
+          PerFrameMetadataKey::DISPLAY_GREEN_PRIMARY_Y,
+          PerFrameMetadataKey::DISPLAY_BLUE_PRIMARY_X,
+          PerFrameMetadataKey::DISPLAY_BLUE_PRIMARY_Y,
+          PerFrameMetadataKey::WHITE_POINT_X,
+          PerFrameMetadataKey::WHITE_POINT_Y,
+          PerFrameMetadataKey::MAX_LUMINANCE,
+          PerFrameMetadataKey::MIN_LUMINANCE,
+          PerFrameMetadataKey::MAX_CONTENT_LIGHT_LEVEL,
+          PerFrameMetadataKey::MAX_FRAME_AVERAGE_LIGHT_LEVEL};
 
 struct NativeHandleDeleter {
   void operator()(const native_handle_t* h) const;

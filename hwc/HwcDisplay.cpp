@@ -299,12 +299,19 @@ HwcDisplay::ConfigError HwcDisplay::SetConfig(ConfigId config) {
   AtomicCommitArgs commit_args = CreateModesetCommit(new_config,
                                                      modeset_layer_data);
   commit_args.blocking = true;
+  if (SupportsLegacyHdr10()) {
+    // Modesets use a placeholder framebuffer. Send no HDR infoframe until
+    // the next real HDR frame, even when its metadata matches the last one.
+    commit_args.hdr_metadata.reset();
+    commit_args.clear_hdr_metadata = true;
+  }
   if (const auto result = ExecuteAtomicCommit(commit_args);
       !result.IsSuccess()) {
     ALOGE("Blocking config failed with err=%d.", result.GetStatus().error_code);
     return HwcDisplay::ConfigError::kConfigFailed;
   }
 
+  committed_legacy_hdr10_.reset();
   ALOGV("Blocking config succeeded.");
   active_config_id_ = config;
   staged_mode_config_id_.reset();
@@ -385,12 +392,21 @@ auto HwcDisplay::ValidateStagedComposition() -> ValidateResult {
     }
   }
 
-  auto [composition,
-        short_circuited] = pipeline_->planner->ValidateDisplay(this);
-  validated_composition_.emplace(std::move(composition));
-  if (!short_circuited) {
-    last_presented_composition_.SetRequestedContext(
-        ValidationRequestContext(*this, GetOrderLayersByZPos()));
+  if (IsLegacyHdr10Active()) {
+    // KMS without a per-plane color pipeline cannot blend PQ and SDR.
+    validated_composition_.emplace(
+        CompositionPlanner::
+            GetFlattenedComposition(GetOrderLayersByZPos(),
+                                    CompositionPlanner::FlattenReason::kNone));
+    last_presented_composition_.Reset();
+  } else {
+    auto [composition,
+          short_circuited] = pipeline_->planner->ValidateDisplay(this);
+    validated_composition_.emplace(std::move(composition));
+    if (!short_circuited) {
+      last_presented_composition_.SetRequestedContext(
+          ValidationRequestContext(*this, GetOrderLayersByZPos()));
+    }
   }
 
   // Iterate through the layers to find which layers actually changed.
@@ -767,6 +783,7 @@ void HwcDisplay::SetPipeline(std::shared_ptr<DrmDisplayPipeline> pipeline) {
 void HwcDisplay::Deinit() {
   if (pipeline_ != nullptr) {
     AtomicCommitArgs a_args{};
+    a_args.clear_hdr_metadata = committed_legacy_hdr10_.has_value();
     a_args.composition = std::make_shared<LayerToPlaneJoiningPlan>();
     ExecuteAtomicCommit(a_args);
     a_args.composition = {};
@@ -780,6 +797,9 @@ void HwcDisplay::Deinit() {
     backlight_controller_.reset();
     last_presented_composition_.Reset();
   }
+
+  legacy_hdr10_supported_ = false;
+  committed_legacy_hdr10_.reset();
 
   if (vsync_worker_) {
     vsync_worker_->StopThread();
@@ -873,16 +893,28 @@ void HwcDisplay::InitHdrSupported() {
                                        : hwc_->GetResMan()
                                              .PersistentHdrEnabled();
 
+  auto *connector = GetPipe().connector->Get();
+  legacy_hdr10_supported_ = !is_virtual_ && !use_color_pipeline_ &&
+                            hdr_sysprop_enabled &&
+                            Properties::LegacyHdr10Enabled() &&
+                            connector->GetHdrOutputMetadataProperty() &&
+                            connector->GetColorspaceProperty() &&
+                            connector->GetColorspacePropertyValue(
+                                DrmColorspace::kBt2020Rgb) != 0 &&
+                            std::find(hdr_types.begin(), hdr_types.end(),
+                                      ui::Hdr::HDR10) != hdr_types.end();
+
   // TODO check for HDR types
-  has_hdr_support_ = use_color_pipeline_ && crtc_gamma && has_wcg_support_ &&
-                     hdr_sysprop_enabled &&
-                     GetPipe()
-                         .connector->Get()
-                         ->GetHdrOutputMetadataProperty() &&
-                     GetPipe().connector->Get()->GetColorspaceProperty() &&
-                     (!hdr_types.empty() ||
-                      (forced_color_mode_ &&
-                       forced_color_mode_.value() != ColorMode::kNative));
+  has_hdr_support_ = legacy_hdr10_supported_ ||
+                     (use_color_pipeline_ && crtc_gamma && has_wcg_support_ &&
+                      hdr_sysprop_enabled &&
+                      GetPipe()
+                          .connector->Get()
+                          ->GetHdrOutputMetadataProperty() &&
+                      GetPipe().connector->Get()->GetColorspaceProperty() &&
+                      (!hdr_types.empty() ||
+                       (forced_color_mode_ &&
+                        forced_color_mode_.value() != ColorMode::kNative)));
 }
 
 bool HwcDisplay::Init() {
@@ -1057,6 +1089,9 @@ auto HwcDisplay::DestroyLayer(ILayerId layer_id) -> bool {
 }
 
 auto HwcDisplay::GetColorModes() const -> std::vector<ColorMode> {
+  if (SupportsLegacyHdr10()) {
+    return {ColorMode::kNative, ColorMode::kSrgb, ColorMode::kBt2100Pq};
+  }
   if (IsInHeadlessMode()) {
     return {ColorMode::kNative};
   }
@@ -1149,6 +1184,9 @@ void HwcDisplay::GetHdrCapabilities(std::vector<ui::Hdr> *types,
 
   GetEdid()->GetHdrCapabilities(*types, max_luminance, max_average_luminance,
                                 min_luminance);
+  if (SupportsLegacyHdr10()) {
+    *types = {ui::Hdr::HDR10};
+  }
   // TODO: pick appropriate HDR type
   if (types->empty() && forced_color_mode_) {
     types->emplace_back(ui::Hdr::HDR10);
@@ -1384,6 +1422,31 @@ std::optional<AtomicCommitArgs> HwcDisplay::CreateFrameUpdateCommit(
   a_args.min_bpc = min_bpc_;
   a_args.hdr_headroom = hdr_headroom_;
 
+  if (SupportsLegacyHdr10()) {
+    a_args.hdr_metadata.reset();
+    if (IsLegacyHdr10Active()) {
+      hdr_output_metadata metadata{};
+      metadata.hdmi_metadata_type1.eotf = 2;  // SMPTE ST 2084 (PQ).
+      uint32_t largest = 0;
+      for (const HwcLayer *layer : GetOrderLayersByZPos()) {
+        if (layer->IsPq() && layer->GetHdrStaticMetadata() &&
+            layer->GetPixOps() >= largest) {
+          metadata = *layer->GetHdrStaticMetadata();
+          largest = layer->GetPixOps();
+        }
+      }
+      a_args.colorspace = HwcColorspace::kBt2020;
+      a_args.transfer_func = TransferFunction::kPq;
+      a_args.min_bpc = 10;
+      if (!committed_legacy_hdr10_ ||
+          memcmp(&metadata, &*committed_legacy_hdr10_, sizeof(metadata)) != 0) {
+        a_args.hdr_metadata = std::make_shared<hdr_output_metadata>(metadata);
+      }
+    } else {
+      a_args.clear_hdr_metadata = committed_legacy_hdr10_.has_value();
+    }
+  }
+
   if (staged_mode_config_id_ &&
       staged_mode_change_time_ <= ResourceManager::GetTimeMonotonicNs()) {
     const auto *staged_config = GetConfig(staged_mode_config_id_.value());
@@ -1556,6 +1619,11 @@ CommitStatus HwcDisplay::CommitStagedComposition(SharedFd &out_present_fence) {
     return status_or_result.GetStatus();
   }
 
+  if (a_args->clear_hdr_metadata) {
+    committed_legacy_hdr10_.reset();
+  } else if (IsLegacyHdr10Active() && a_args->hdr_metadata) {
+    committed_legacy_hdr10_ = *a_args->hdr_metadata;
+  }
   out_present_fence = result->present_fence;
   ApplyCommitChanges(*a_args, result.value());
   return CommitStatus::Success();

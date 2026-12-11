@@ -229,6 +229,12 @@ class HwcDisplay : public ICompositorDisplay {
   auto DestroyLayer(ILayerId layer_id) -> bool;
 
   auto GetColorModes() const -> std::vector<ColorMode>;
+  bool SupportsLegacyHdr10() const {
+    return legacy_hdr10_supported_;
+  }
+  bool IsLegacyHdr10Active() const {
+    return legacy_hdr10_supported_ && color_mode_ == ColorMode::kBt2100Pq;
+  }
   auto GetRenderIntents(ColorMode color_mode) const
       -> std::vector<ui::RenderIntent>;
   void SetColorMode(ColorMode color_mode, ui::RenderIntent render_intent);
@@ -448,6 +454,8 @@ class HwcDisplay : public ICompositorDisplay {
   TransferFunction transfer_func_{};
   int32_t min_bpc_{};
   std::shared_ptr<hdr_output_metadata> hdr_metadata_;
+  bool legacy_hdr10_supported_ = false;
+  std::optional<hdr_output_metadata> committed_legacy_hdr10_;
   float brightness_ = kBrightnessUnset;
   float hdr_headroom_{};
 

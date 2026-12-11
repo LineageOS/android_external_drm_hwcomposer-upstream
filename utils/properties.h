@@ -74,6 +74,7 @@ class Properties {
   static auto GetEdidOverridePath(std::string conn) -> std::string;
   static auto GetPortOverride(std::string conn) -> long;
   static auto GetPrimaryDisplay() -> std::string;
+  static auto LegacyHdr10Enabled() -> bool;
 };
 
 }  // namespace android::drm_hwcomposer
