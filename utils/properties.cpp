@@ -348,4 +348,8 @@ auto Properties::GetPrimaryDisplay() -> std::string {
   return {disp};
 }
 
+auto Properties::LegacyHdr10Enabled() -> bool {
+  return property_get_bool("vendor.hwc.drm.legacy_hdr10", 0) != 0;
+}
+
 }  // namespace android::drm_hwcomposer

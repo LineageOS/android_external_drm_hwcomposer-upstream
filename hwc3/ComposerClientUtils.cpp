@@ -19,8 +19,11 @@
 #include <aidl/android/hardware/graphics/common/BlendMode.h>
 #include <aidl/android/hardware/graphics/common/Dataspace.h>
 #include <aidl/android/hardware/graphics/common/FRect.h>
+#include <aidl/android/hardware/graphics/common/PixelFormat.h>
 #include <aidl/android/hardware/graphics/common/Transform.h>
+#include <aidl/android/hardware/graphics/composer3/ClientTargetPropertyWithBrightness.h>
 #include <aidl/android/hardware/graphics/composer3/Composition.h>
+#include <aidl/android/hardware/graphics/composer3/DimmingStage.h>
 #include <aidl/android/hardware/graphics/composer3/DisplayBrightness.h>
 #include <aidl/android/hardware/graphics/composer3/DisplayCommand.h>
 #include <aidl/android/hardware/graphics/composer3/LayerBrightness.h>
@@ -30,6 +33,7 @@
 #include <aidl/android/hardware/graphics/composer3/ParcelableComposition.h>
 #include <aidl/android/hardware/graphics/composer3/ParcelableDataspace.h>
 #include <aidl/android/hardware/graphics/composer3/ParcelableTransform.h>
+#include <aidl/android/hardware/graphics/composer3/PerFrameMetadata.h>
 #include <aidl/android/hardware/graphics/composer3/PlaneAlpha.h>
 #include <aidl/android/hardware/graphics/composer3/PresentOrValidate.h>
 #include <aidl/android/hardware/graphics/composer3/ZOrder.h>
@@ -85,6 +89,46 @@ using ::android::drm_hwcomposer::TransferFunction;
 namespace aidl::android::hardware::graphics::composer3::impl {
 
 namespace {
+
+std::optional<hdr_output_metadata> ToStaticHdrMetadata(
+    const std::vector<std::optional<PerFrameMetadata>>& input) {
+  hdr_output_metadata output{};
+  bool has_value = false;
+  auto& type1 = output.hdmi_metadata_type1;
+  type1.eotf = 2;  // PQ
+  const std::array fields = {&type1.display_primaries[0].x,
+                             &type1.display_primaries[0].y,
+                             &type1.display_primaries[1].x,
+                             &type1.display_primaries[1].y,
+                             &type1.display_primaries[2].x,
+                             &type1.display_primaries[2].y,
+                             &type1.white_point.x,
+                             &type1.white_point.y,
+                             &type1.max_display_mastering_luminance,
+                             &type1.min_display_mastering_luminance,
+                             &type1.max_cll,
+                             &type1.max_fall};
+  for (const auto& item : input) {
+    if (!item || !std::isfinite(item->value))
+      continue;
+    const auto key = std::find(kStaticHdrKeys.begin(), kStaticHdrKeys.end(),
+                               item->key);
+    if (key == kStaticHdrKeys.end())
+      continue;
+    const auto index = static_cast<size_t>(key - kStaticHdrKeys.begin());
+    const float scale = index < 8 ? 50000.0F
+                        : item->key == PerFrameMetadataKey::MIN_LUMINANCE
+                            ? 10000.0F
+                            : 1.0F;
+    const float max = index < 8 ? 50000.0F : 65535.0F;
+    *fields[index] = static_cast<uint16_t>(
+        std::lround(std::clamp(item->value * scale, 0.0F, max)));
+    has_value = true;
+  }
+  if (!has_value)
+    return std::nullopt;
+  return output;
+}
 
 constexpr int kCtmRows = 4;
 constexpr int kCtmColumns = 4;
@@ -524,7 +568,9 @@ void DispatchLayerCommand(DrmHwc& hwc, int64_t display_handle,
   }
   // TODO: Blocking region handling missing.
   // TODO: Layer visible region.
-  // TODO: Per-frame metadata.
+  if (command.perFrameMetadata) {
+    layer->SetHdrStaticMetadata(ToStaticHdrMetadata(*command.perFrameMetadata));
+  }
   // TODO: Layer color transform.
   // TODO: Layer cursor position.
   // TODO: Layer color.
@@ -716,6 +762,7 @@ void ExecuteDisplayCommand(DrmHwcThree& hwc, const DisplayCommand& command,
   }
 
   bool shall_present_now = false;
+  bool client_target_changed = false;
 
   DisplayChanges changes{};
   if (command.validateDisplay || command.presentOrValidateDisplay) {
@@ -737,6 +784,23 @@ void ExecuteDisplayCommand(DrmHwcThree& hwc, const DisplayCommand& command,
     }
     cmd_result_writer.AddChanges(changes);
     auto hwc3_display = DrmHwcThree::GetHwc3Display(*display);
+    const bool hdr = display->IsLegacyHdr10Active();
+    client_target_changed = hdr != hwc3_display->hdr_client_target_requested;
+    if (hdr || client_target_changed) {
+      hwc3_display->hdr_client_target_requested = hdr;
+      cmd_result_writer.AddClientTargetProperty({
+          .display = display_handle,
+          .clientTargetProperty =
+              {
+                  .pixelFormat = hdr ? common::PixelFormat::RGBA_1010102
+                                     : common::PixelFormat::RGBA_8888,
+                  .dataspace = hdr ? common::Dataspace::BT2020_PQ
+                                   : common::Dataspace::SRGB,
+              },
+          .brightness = 1.0F,
+          .dimmingStage = DimmingStage::LINEAR,
+      });
+    }
     hwc.ClearMustValidateDisplay(display_handle);
     hwc3_display->desired_present_time = AidlToPresentTimeNs(
         command.expectedPresentTime);
@@ -744,7 +808,8 @@ void ExecuteDisplayCommand(DrmHwcThree& hwc, const DisplayCommand& command,
 
   if (command.presentOrValidateDisplay) {
     auto result = PresentOrValidate::Result::Validated;
-    if (!display->NeedsClientLayerUpdate() && !changes.HasAnyChanges()) {
+    if (!client_target_changed && !display->NeedsClientLayerUpdate() &&
+        !changes.HasAnyChanges()) {
       ALOGV("Skipping SF roundtrip for display %" PRId64, display_handle);
       result = PresentOrValidate::Result::Presented;
       shall_present_now = true;

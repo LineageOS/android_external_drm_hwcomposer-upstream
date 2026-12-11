@@ -15,6 +15,7 @@
  */
 
 #include <aidl/android/hardware/graphics/composer3/ChangedCompositionLayer.h>
+#include <aidl/android/hardware/graphics/composer3/ClientTargetPropertyWithBrightness.h>
 #include <aidl/android/hardware/graphics/composer3/CommandError.h>
 #include <aidl/android/hardware/graphics/composer3/CommandResultPayload.h>
 #include <aidl/android/hardware/graphics/composer3/Composition.h>
@@ -92,6 +93,11 @@ class CommandResultWriter {
   void IncrementCommand() {
     index_++;
     has_error_ = false;
+  }
+
+  void AddClientTargetProperty(
+      const ClientTargetPropertyWithBrightness& property) {
+    results_->emplace_back(property);
   }
 
   void AddError(hwc3::Error error) {

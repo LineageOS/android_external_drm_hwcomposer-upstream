@@ -357,7 +357,14 @@ bool DrmAtomicStateManager::SetContentProtectionIfNeeded(
 bool DrmAtomicStateManager::SetHdrMetadataIfNeeded(const AtomicCommitArgs &args,
                                                    DrmAtomicRequest &request) {
   auto *connector = pipe_->connector->Get();
-  if (!args.hdr_metadata || !connector->GetHdrOutputMetadataProperty()) {
+  if (!connector->GetHdrOutputMetadataProperty()) {
+    return true;
+  }
+  if (args.clear_hdr_metadata) {
+    return connector->GetHdrOutputMetadataProperty()
+        .AtomicSet(*request.property_set, 0);
+  }
+  if (!args.hdr_metadata) {
     return true;
   }
 

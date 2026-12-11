@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <drm/drm_mode.h>
+
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -101,6 +103,15 @@ class HwcLayer {
   }
 
   void SetLayerProperties(const LayerProperties &layer_properties);
+  void SetHdrStaticMetadata(std::optional<hdr_output_metadata> metadata) {
+    hdr_static_metadata_ = std::move(metadata);
+  }
+  const auto &GetHdrStaticMetadata() const {
+    return hdr_static_metadata_;
+  }
+  bool IsPq() const {
+    return transfer_func_ == TransferFunction::kPq;
+  }
 
   auto GetFrontendPrivateData() -> std::shared_ptr<FrontendLayerBase> {
     return frontend_private_data_;
@@ -126,6 +137,7 @@ class HwcLayer {
 
   uint32_t z_order_ = 0;
   LayerData layer_data_;
+  std::optional<hdr_output_metadata> hdr_static_metadata_;
 
   /* The following buffer data can have 2 sources:
    * 1 - Mapper@4 metadata API
