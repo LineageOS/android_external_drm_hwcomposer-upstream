@@ -783,22 +783,47 @@ ndk::ScopedAStatus ComposerClient::setActiveConfigWithConstraints(
   }
 }
 
-ndk::ScopedAStatus ComposerClient::setBootDisplayConfig(
-    int64_t /*display_handle*/, int32_t /*config*/) {
+ndk::ScopedAStatus ComposerClient::setBootDisplayConfig(int64_t display_handle,
+                                                        int32_t config) {
   DEBUG_FUNC();
-  return ToBinderStatus(hwc3::Error::kUnsupported);
+  std::scoped_lock lock(hwc_->GetResMan().GetMainLock());
+  const auto* display = GetDisplay(display_handle);
+  if (!display)
+    return ToBinderStatus(hwc3::Error::kBadDisplay);
+  if (!display->SupportsBootDisplayConfig())
+    return ToBinderStatus(hwc3::Error::kUnsupported);
+  const auto* mode = display->GetConfig(config);
+  if (!mode)
+    return ToBinderStatus(hwc3::Error::kBadConfig);
+  return display->SaveBootDisplayConfig(mode)
+             ? ndk::ScopedAStatus::ok()
+             : ToBinderStatus(hwc3::Error::kUnsupported);
 }
 
 ndk::ScopedAStatus ComposerClient::clearBootDisplayConfig(
-    int64_t /*display_handle*/) {
+    int64_t display_handle) {
   DEBUG_FUNC();
-  return ToBinderStatus(hwc3::Error::kUnsupported);
+  std::scoped_lock lock(hwc_->GetResMan().GetMainLock());
+  const auto* display = GetDisplay(display_handle);
+  if (!display)
+    return ToBinderStatus(hwc3::Error::kBadDisplay);
+  return display->SupportsBootDisplayConfig() &&
+                 display->SaveBootDisplayConfig(nullptr)
+             ? ndk::ScopedAStatus::ok()
+             : ToBinderStatus(hwc3::Error::kUnsupported);
 }
 
 ndk::ScopedAStatus ComposerClient::getPreferredBootDisplayConfig(
-    int64_t /*display_handle*/, int32_t* /*config*/) {
+    int64_t display_handle, int32_t* config) {
   DEBUG_FUNC();
-  return ToBinderStatus(hwc3::Error::kUnsupported);
+  std::scoped_lock lock(hwc_->GetResMan().GetMainLock());
+  const auto* display = GetDisplay(display_handle);
+  if (!display)
+    return ToBinderStatus(hwc3::Error::kBadDisplay);
+  if (!display->SupportsBootDisplayConfig())
+    return ToBinderStatus(hwc3::Error::kUnsupported);
+  *config = display->GetPreferredBootDisplayConfig();
+  return ndk::ScopedAStatus::ok();
 }
 
 ndk::ScopedAStatus ComposerClient::setAutoLowLatencyMode(int64_t display_handle,

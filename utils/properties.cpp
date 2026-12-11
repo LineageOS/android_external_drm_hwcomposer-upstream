@@ -348,4 +348,27 @@ auto Properties::GetPrimaryDisplay() -> std::string {
   return {disp};
 }
 
+auto Properties::BootModeEnabled() -> bool {
+  return property_get_bool("vendor.hwc.drm.boot_mode_enabled", 0) != 0;
+}
+
+auto Properties::GetBootMode(const std::string &connector) -> std::string {
+  char mode[PROPERTY_VALUE_MAX]{};
+  property_get(("persist.vendor.hwc.drm.boot_mode." + connector).c_str(), mode,
+               "");
+  return mode;
+}
+
+auto Properties::SetBootMode(const std::string &connector,
+                             const std::string &mode) -> bool {
+#ifdef ANDROID
+  return property_set(("persist.vendor.hwc.drm.boot_mode." + connector).c_str(),
+                      mode.c_str()) == 0;
+#else
+  (void)connector;
+  (void)mode;
+  return false;
+#endif
+}
+
 }  // namespace android::drm_hwcomposer

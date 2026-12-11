@@ -188,6 +188,52 @@ auto HwcDisplay::GetConfig(ConfigId config_id) const
   return &config_iter->second;
 }
 
+namespace {
+
+std::string BootModeString(const HwcDisplayConfig &config) {
+  const auto &mode = config.mode.GetRawMode();
+  const bool interlaced = (mode.flags & DRM_MODE_FLAG_INTERLACE) != 0;
+  return std::to_string(mode.hdisplay) + "x" + std::to_string(mode.vdisplay) +
+         (interlaced ? "i" : "") + "@" +
+         std::to_string(std::lround(config.mode.GetVRefresh() * 100)) + ":" +
+         std::to_string(static_cast<uint32_t>(config.output_type));
+}
+
+}  // namespace
+
+bool HwcDisplay::SupportsBootDisplayConfig() const {
+  return !IsInHeadlessMode() && !is_virtual_ && Properties::BootModeEnabled();
+}
+
+bool HwcDisplay::SaveBootDisplayConfig(const HwcDisplayConfig *config) const {
+  return Properties::SetBootMode(GetPipe().connector->Get()->GetName(),
+                                 config ? BootModeString(*config) : "");
+}
+
+ConfigId HwcDisplay::GetPreferredBootDisplayConfig() const {
+  return configs_.preferred_config_id;
+}
+
+ConfigId HwcDisplay::GetInitialDisplayConfig() const {
+  if (SupportsBootDisplayConfig()) {
+    const auto saved = Properties::GetBootMode(
+        GetPipe().connector->Get()->GetName());
+    for (const auto &[id, config] : configs_.hwc_configs) {
+      if (!saved.empty() && BootModeString(config) == saved)
+        return id;
+    }
+    // Fall back to the requested timing if the output type disappeared.
+    if (!saved.empty()) {
+      const auto timing = saved.substr(0, saved.find(':')) + ":";
+      for (const auto &[id, config] : configs_.hwc_configs) {
+        if (BootModeString(config).compare(0, timing.size(), timing) == 0)
+          return id;
+      }
+    }
+  }
+  return GetPreferredBootDisplayConfig();
+}
+
 auto HwcDisplay::GetCurrentConfig() const -> const HwcDisplayConfig * {
   return GetConfig(active_config_id_);
 }
@@ -1012,8 +1058,10 @@ bool HwcDisplay::Init() {
   InitWcgSupported();
   InitHdrSupported();
 
-  if (SetConfig(configs_.preferred_config_id) !=
-      HwcDisplay::ConfigError::kNone) {
+  const auto initial_config = GetInitialDisplayConfig();
+  if (SetConfig(initial_config) != ConfigError::kNone &&
+      (initial_config == configs_.preferred_config_id ||
+       SetConfig(configs_.preferred_config_id) != ConfigError::kNone)) {
     return false;
   }
 
