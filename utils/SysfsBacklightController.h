@@ -70,6 +70,10 @@ class SysfsBacklightController : public BacklightController {
   bool powered_;
   float max_;
   bool hw_handles_encoding_;
+  // Each write to "brightness" makes the kernel send a uevent, which ueventd
+  // handles by walking the backlight's sysfs directory. A brightness fade on
+  // a backlight with few levels repeats values, so skip the unchanged ones.
+  std::optional<int> last_brightness_;
   std::unique_ptr<BacklightFileInterface> file_intf_;
 };
 
