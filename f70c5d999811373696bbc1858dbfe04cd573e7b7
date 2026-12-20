@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a8dd3a6a_f38a5f19",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 32245
+      },
+      "writtenOn": "2026-12-20T14:17:36Z",
+      "side": 1,
+      "message": "consider submitting these changes to the upstream: https://gitlab.freedesktop.org/drm-hwcomposer/drm-hwcomposer",
+      "revId": "f70c5d999811373696bbc1858dbfe04cd573e7b7",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
