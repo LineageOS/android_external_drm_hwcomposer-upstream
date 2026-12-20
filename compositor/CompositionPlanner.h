@@ -23,6 +23,8 @@
 #include <type_traits>
 #include <vector>
 
+#include "compositor/DisplayInfo.h"
+
 namespace android::drm_hwcomposer {
 
 enum class CompositionType;
@@ -110,11 +112,16 @@ class CompositionPlanner {
     }
 
     auto get_colorspace = [](const auto& item) {
+      HwcColorspace colorspace{};
       if constexpr (std::is_pointer_v<std::decay_t<decltype(item)>>) {
-        return item->GetLayerData().colorspace;
+        colorspace = item->GetLayerData().colorspace;
       } else {
-        return item.layer->GetLayerData().colorspace;
+        colorspace = item.layer->GetLayerData().colorspace;
       }
+      // An unknown dataspace is sRGB to SurfaceFlinger, so client composition
+      // would not convert it against BT.709 layers either.
+      return colorspace == HwcColorspace::kDefault ? HwcColorspace::kBt709
+                                                   : colorspace;
     };
 
     const auto colorspace = get_colorspace(layers.front());
